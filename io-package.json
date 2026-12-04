@@ -114,6 +114,7 @@
     ],
     "platform": "Javascript/Node.js",
     "mode": "daemon",
+    "declareUsedResources": true,
     "compact": true,
     "icon": "comfoair.png",
     "enabled": true,
