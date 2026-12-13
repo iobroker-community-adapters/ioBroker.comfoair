@@ -9,6 +9,7 @@
 const utils = require('@iobroker/adapter-core'); // Get common adapter utils
 const { SerialPort } = require('serialport');
 const { InterByteTimeoutParser } = require('@serialport/parser-inter-byte-timeout');
+const { registerUsedResource } = require('./lib/usedResources');
 var schedule = require('node-schedule');
 let adapter;
 var deviceIpAdress;
@@ -69,6 +70,7 @@ var listenonly = false;
 var connectionip = true;
 var serialdevice = '/dev/ttyUSB0';
 var listenonlyserial = false;
+var serialPortRegistered = false;
 var boostlevelold;
 var boostrun;
 var client;
@@ -679,6 +681,10 @@ function callcomfoair(hexout) {
         // The open event is always emitted
         port.on('open', function () {
             adapter.log.debug('Connected to serial port');
+            if (!serialPortRegistered) {
+                serialPortRegistered = true;
+                registerUsedResource(adapter, 'serialPort', { port: serialdevice, baudRate: 9600 }).catch(() => {});
+            }
 
             parser.on('data', function (data) {
                 var buff = Buffer.from(data);
