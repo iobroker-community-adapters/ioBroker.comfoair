@@ -579,13 +579,10 @@ function callcomfoair(hexout) {
                     adapter.log.debug(`ACK: ${buffarr[0]}, ${buffarr[1]}`);
                     adapter.log.debug(`Checksumme aus Datensatz: ${buffarr[buffarr.length - 3]}`);
                     adapter.log.debug(`Checksumme berechnet: ${parseInt(checksumcmd(buff.slice(2)), 16)}`);
-                    if (
-                        buffarr[0] == 7 &&
-                        buffarr[1] == 243 &&
-                        buffarr[buffarr.length - 3] == parseInt(checksumcmd(buff.slice(2)), 16)
-                    ) {
+                    const t = comfoTelegramm(buffarr);
+                    if (t) {
                         adapter.log.debug('ACK erhalten und Checksumme ok');
-                        readComfoairData(buffarr);
+                        readComfoairData(t);
                     } else {
                         adapter.log.debug('ACK zu Datenabfrage nicht erhalten oder Checksumme falsch');
                     }
@@ -690,13 +687,10 @@ function callcomfoair(hexout) {
                         adapter.log.debug(`ACK: ${buffarr[0]}, ${buffarr[1]}`);
                         adapter.log.debug(`Checksumme aus Datensatz: ${buffarr[buffarr.length - 3]}`);
                         adapter.log.debug(`Checksumme berechnet: ${parseInt(checksumcmd(buff.slice(2)), 16)}`);
-                        if (
-                            buffarr[0] == 7 &&
-                            buffarr[1] == 243 &&
-                            buffarr[buffarr.length - 3] == parseInt(checksumcmd(buff.slice(2)), 16)
-                        ) {
+                        const t = comfoTelegramm(buffarr);
+                        if (t) {
                             adapter.log.debug('ACK erhalten und Checksumme ok');
-                            readComfoairData(buffarr);
+                            readComfoairData(t);
                         } else {
                             adapter.log.debug('ACK zu Datenabfrage nicht erhalten oder Checksumme falsch');
                         }
@@ -872,10 +866,10 @@ function readComfoairData(buffarr) {
             case 222:
                 //polling
                 adapter.log.debug(`${cmd} : lese Betriebsstunden`);
-                adapter.setState('status.hLVLabw', parseInt(buffarr[7] * 256 + buffarr[8] * 256 + buffarr[9]), true);
-                adapter.setState('status.hLVL1', parseInt(buffarr[10] * 256 + buffarr[11] * 256 + buffarr[12]), true);
+                adapter.setState('status.hLVLabw', parseInt(buffarr[7] * 65536 + buffarr[8] * 256 + buffarr[9]), true);
+                adapter.setState('status.hLVL1', parseInt(buffarr[10] * 65536 + buffarr[11] * 256 + buffarr[12]), true);
                 //  adapter.setState('status.hLVL1', parseInt((buffarr[10].toString(16).padStart(2, '0') + buffarr[11].toString(16).padStart(2, '0') + buffarr[12].toString(16).padStart(2, '0')), 16), true);
-                adapter.setState('status.hLVL2', parseInt(buffarr[13] * 256 + buffarr[14] * 256 + buffarr[15]), true);
+                adapter.setState('status.hLVL2', parseInt(buffarr[13] * 65536 + buffarr[14] * 256 + buffarr[15]), true);
                 //adapter.setState('status.hLVL2', parseInt((buffarr[13].toString(16).padStart(2, '0') + buffarr[14].toString(16).padStart(2, '0') + buffarr[15].toString(16).padStart(2, '0')), 16), true);
                 adapter.setState('status.hBypO', parseInt(buffarr[20] * 256 + buffarr[21]), true);
                 //adapter.setState('status.hBypO', parseInt((buffarr[20].toString(16).padStart(2, '0') + buffarr[21].toString(16).padStart(2, '0')), 16), true);
@@ -883,7 +877,7 @@ function readComfoairData(buffarr) {
                 //adapter.setState('status.hFrostS', parseInt((buffarr[16].toString(16).padStart(2, '0') + buffarr[17].toString(16).padStart(2, '0')), 16), true);
                 adapter.setState('status.hVorh', parseInt(buffarr[18] * 256 + buffarr[19]), true);
                 //  adapter.setState('status.hVorh', parseInt((buffarr[18].toString(16).padStart(2, '0') + buffarr[19].toString(16).padStart(2, '0')), 16), true);
-                adapter.setState('status.hLVL3', parseInt(buffarr[24] * 256 + buffarr[25] * 256 + buffarr[26]), true);
+                adapter.setState('status.hLVL3', parseInt(buffarr[24] * 65536 + buffarr[25] * 256 + buffarr[26]), true);
                 //adapter.setState('status.hLVL3', parseInt((buffarr[24].toString(16).padStart(2, '0') + buffarr[25].toString(16).padStart(2, '0') + buffarr[26].toString(16).padStart(2, '0')), 16), true);
                 //adapter.setState('status.filterh', parseInt((buffarr[22].toString(16).padStart(2, '0') + buffarr[23].toString(16).padStart(2, '0')), 16), true);
                 adapter.setState('status.filterh', parseInt(buffarr[22]) * 256 + parseInt(buffarr[23]), true);
@@ -1045,6 +1039,64 @@ function readComfoairData(buffarr) {
         adapter.log.warn(`readComfoairData - Fehler: ${e}`);
     }
 } //end readComfoairData
+
+// Telegramm prüfen und entstopfen: [07 F3] 07 F0 cmdH cmdL len daten... cs 07 0F, Datenbyte 0x07 wird doppelt gesendet
+// Rückgabe im ursprünglichen Layout, damit die Indizes in readComfoairData gleich bleiben
+function comfoTelegramm(roh) {
+    try {
+        if (!roh || roh.length < 10) {
+            throw new Error('too short');
+        }
+        if (roh[0] != 7 || roh[1] != 243 || roh[2] != 7 || roh[3] != 240) {
+            throw new Error('invalid start');
+        }
+        if (roh[roh.length - 2] != 7 || roh[roh.length - 1] != 15) {
+            throw new Error('invalid end');
+        }
+        const innen = roh.slice(4, -2);
+        let p = 0;
+        const naechstes = () => {
+            if (p >= innen.length) {
+                throw new Error('too short');
+            }
+            const b = innen[p++];
+            if (b == 7) {
+                if (innen[p] == 7) {
+                    p++;
+                } else {
+                    throw new Error('single 0x07');
+                }
+            }
+            return b;
+        };
+        const cmdH = naechstes();
+        const cmdL = naechstes();
+        const len = naechstes();
+        const daten = [];
+        for (let i = 0; i < len; i++) {
+            daten.push(naechstes());
+        }
+        if (p >= innen.length) {
+            throw new Error('too short');
+        }
+        const cs = innen[p++];
+        // Prüfsumme 0x07 einfach oder doppelt
+        if (cs == 7 && innen[p] == 7) {
+            p++;
+        }
+        if (p != innen.length) {
+            throw new Error('length mismatch');
+        }
+        const summe = daten.reduce((s, b) => s + b, cmdH + cmdL + len + 173);
+        if ((summe & 0xff) != cs) {
+            throw new Error('checksum');
+        }
+        return [7, 243, 7, 240, cmdH, cmdL, len, ...daten, cs, 7, 15];
+    } catch (e) {
+        adapter.log.debug(`frame dropped: ${e.message}`);
+        return null;
+    }
+} //end comfoTelegramm
 
 function checksumcmd(csdata) {
     try {
