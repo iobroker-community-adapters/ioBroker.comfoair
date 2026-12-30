@@ -71,9 +71,8 @@ Tested on comfoair CA350.
     ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
+- (copilot) Adapter requires node.js >= 22.22.2 now
 - (GermanBluefox) Fixed parsing of frames with 0x07 byte stuffing, added frame length validation, fixed 3-byte operating hour counters (#586)
-- (copilot) Adapter requires node.js >= 22.19.0 now
-- (copilot) Adapter requires node.js >= 22 now
 
 ### 1.3.0 (2026-02-23)
 - (mcm1957) Adapter requires node.js >=20 now
